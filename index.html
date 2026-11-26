@@ -24,7 +24,6 @@
         .animate-shake {
             animation: shake 0.35s ease-in-out;
         }
-        /* Estilos específicos para impressão */
         @media print {
             .no-print {
                 display: none !important;
@@ -63,7 +62,6 @@
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
             <div class="flex items-center gap-3 min-w-0">
-                <!-- Logo Centro de Saúde Nova Esperança (com fallback vetorial SVG idêntico) -->
                 <div class="shrink-0 flex items-center">
                     <img src="logo centro de saude.png" alt="Centro de Saúde Nova Esperança" class="h-9 sm:h-10 w-auto object-contain" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');">
                     <svg class="hidden h-9 sm:h-10 w-auto" viewBox="0 0 680 185" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Centro de Saúde Nova Esperança">
@@ -278,6 +276,17 @@
                         </div>
                     </div>
 
+                    <!-- E-mail do Solicitante (para resposta/notificação) -->
+                    <div>
+                        <label for="requesterEmailInput" class="block text-sm font-medium text-slate-700 mb-1">E-mail do Solicitante *</label>
+                        <div class="relative">
+                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
+                                <i data-lucide="mail" class="w-4 h-4"></i>
+                            </div>
+                            <input type="email" id="requesterEmailInput" required placeholder="seu.email@exemplo.com" class="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-800 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 transition">
+                        </div>
+                    </div>
+
                     <!-- Observações -->
                     <div>
                         <label for="notesInput" class="block text-sm font-medium text-slate-700 mb-1">Observações / Recursos Necessários</label>
@@ -287,7 +296,7 @@
                     <!-- Botão de Submissão -->
                     <div class="pt-2">
                         <button type="submit" id="submitBookingBtn" class="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm hover:shadow transition focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 cursor-pointer">
-                            <i data-lucide="clock" class="w-5 h-5"></i>
+                            <i data-lucide="send" class="w-4 h-4"></i>
                             <span>Enviar Solicitação de Reserva</span>
                         </button>
                     </div>
@@ -457,6 +466,10 @@
                     <div>
                         <span class="text-slate-400 block">Responsável</span>
                         <span id="modalResponsible" class="font-semibold text-slate-800"></span>
+                    </div>
+                    <div id="modalEmailBox" class="col-span-2">
+                        <span class="text-slate-400 block">E-mail do Solicitante</span>
+                        <span id="modalEmail" class="font-medium text-slate-700"></span>
                     </div>
                     <div id="modalAuthStatusBox" class="col-span-2 pt-2 border-t border-slate-200/70">
                         <span class="text-slate-400 block">Status da Solicitação</span>
@@ -643,10 +656,9 @@
         // ==========================================
         // 1. CONFIGURAÇÕES E ESTADO DA APLICAÇÃO
         // ==========================================
-        // ⚠️ COLE AQUI A URL DO SEU GOOGLE APPS SCRIPT (https://script.google.com/macros/s/AKfycbwGNP9724hh8S8cLUhu4MwKE-MPAUPQeJKz8U7aRoePO90prsdp5VivP8mGDlZfVhtY/exec)
         const SHEETS_API_URL = 'https://script.google.com/macros/s/AKfycbwGNP9724hh8S8cLUhu4MwKE-MPAUPQeJKz8U7aRoePO90prsdp5VivP8mGDlZfVhtY/exec';
 
-        const ADMIN_DELETE_PASSWORD = 'csne2026'; // Senha padrão administrativa
+        const ADMIN_DELETE_PASSWORD = 'csne2026';
         const AUDITORIUMS = ['Auditório Principal', 'Auditório Odonto'];
         const SHIFTS = ['Manhã', 'Tarde', 'Noite'];
         const WEEKDAY_NAMES = [
@@ -668,7 +680,7 @@
 
         let bookings = [];
         let isSyncing = false;
-        let deleteMode = null; // 'single' | 'all'
+        let deleteMode = null;
         let pendingDeleteId = null;
         let pendingApproveId = null;
         let pendingRejectId = null;
@@ -955,7 +967,7 @@
             radio.addEventListener('change', checkInstantAvailability);
         });
 
-        // Submissão do formulário -> Envia para o Google Sheets
+        // Submissão do formulário -> Envia para o Google Sheets + Notifica por E-mail
         document.getElementById('bookingForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             if (isSyncing) return;
@@ -966,6 +978,7 @@
             const shiftEl = document.querySelector('input[name="shift"]:checked');
             const shift = shiftEl ? shiftEl.value : '';
             const responsible = document.getElementById('responsibleInput').value.trim();
+            const requesterEmail = document.getElementById('requesterEmailInput').value.trim();
             const notes = document.getElementById('notesInput').value.trim();
 
             if (!auditorium) {
@@ -984,6 +997,11 @@
             if (!responsible) {
                 showToast('Informe o nome do responsável pela reserva.', 'error');
                 document.getElementById('responsibleInput').focus();
+                return;
+            }
+            if (!requesterEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requesterEmail)) {
+                showToast('Informe um e-mail válido do solicitante.', 'error');
+                document.getElementById('requesterEmailInput').focus();
                 return;
             }
 
@@ -1007,6 +1025,7 @@
                 day,
                 shift,
                 responsible,
+                requesterEmail,
                 status: 'pending',
                 authorizedBy: '',
                 rejectedBy: '',
@@ -1016,9 +1035,15 @@
             };
 
             const res = await syncWithSheets(
-                { action: 'create', booking: newBooking },
-                'Registrando Reserva...',
-                'Gravando solicitação na planilha Google Sheets'
+                {
+                    action: 'create',
+                    notifyResponsible: true,
+                    formattedDate: formatDateBR(date),
+                    appUrl: window.location.href,
+                    booking: newBooking
+                },
+                'Enviando Solicitação...',
+                'Registrando reserva e notificando o responsável por e-mail'
             );
 
             if (!res.ok) {
@@ -1030,11 +1055,13 @@
             // Limpa campos e recarrega a lista oficial da planilha
             document.querySelectorAll('input[name="shift"]').forEach(r => r.checked = false);
             document.getElementById('responsibleInput').value = '';
+            document.getElementById('requesterEmailInput').value = '';
             document.getElementById('notesInput').value = '';
             document.getElementById('availabilityHint').classList.add('hidden');
 
             await loadBookings(false);
-            showToast(`Solicitação enviada! Aguardando autorização (${auditorium} - ${formatDateBR(date)}).`, 'success');
+            const emailMsg = res.emailSent ? ' E-mail enviado ao responsável!' : '';
+            showToast(`Solicitação enviada! Aguardando autorização (${auditorium} - ${formatDateBR(date)}).${emailMsg}`, 'success');
         });
 
         function quickFillSlot(auditorium, dateIso, shift) {
@@ -1210,6 +1237,7 @@
                         </td>
                         <td class="py-3 px-3 align-top">
                             <div class="font-medium text-slate-800">${escapeHtml(b.responsible)}</div>
+                            ${b.requesterEmail ? `<div class="text-[11px] text-slate-500">${escapeHtml(b.requesterEmail)}</div>` : ''}
                             <div class="mt-1">${statusBadge}</div>
                             ${decisionDetails}
                         </td>
@@ -1269,6 +1297,14 @@
             document.getElementById('modalShift').textContent = item.shift;
             document.getElementById('modalAuditorium').textContent = item.auditorium || 'Auditório Principal';
             document.getElementById('modalResponsible').textContent = item.responsible;
+
+            const emailBox = document.getElementById('modalEmailBox');
+            if (item.requesterEmail) {
+                emailBox.classList.remove('hidden');
+                document.getElementById('modalEmail').textContent = item.requesterEmail;
+            } else {
+                emailBox.classList.add('hidden');
+            }
 
             const authEl = document.getElementById('modalAuthorizedBy');
             const approveBtn = document.getElementById('modalApproveBtn');
@@ -1335,7 +1371,6 @@
             modal.classList.remove('flex');
         }
 
-        // Autorizar Reserva Pendente
         function requestApproveBooking(id) {
             const item = bookings.find(b => b.id === id);
             if (!item) return;
@@ -1438,7 +1473,6 @@
             }
         });
 
-        // Não Autorizar Solicitação Pendente
         function requestRejectBooking(id) {
             const item = bookings.find(b => b.id === id);
             if (!item) return;
@@ -1556,7 +1590,6 @@
             }
         });
 
-        // Exclusão com Senha Padrão
         function requestDeleteSingle(id) {
             const item = bookings.find(b => b.id === id);
             if (!item) return;
@@ -1703,7 +1736,7 @@
                 return;
             }
 
-            const headers = ['Data', 'Dia da Semana', 'Turno', 'Auditório', 'Responsável', 'Status', 'Autorizado / Negado Por', 'Motivo da Não Autorização', 'Observações'];
+            const headers = ['Data', 'Dia da Semana', 'Turno', 'Auditório', 'Responsável', 'E-mail', 'Status', 'Autorizado / Negado Por', 'Motivo da Não Autorização', 'Observações'];
             const rows = bookings.map(b => {
                 const status = b.status || 'authorized';
                 let statusLabel = 'Autorizada';
@@ -1722,6 +1755,7 @@
                     b.shift,
                     b.auditorium || 'Auditório Principal',
                     b.responsible,
+                    b.requesterEmail || '-',
                     statusLabel,
                     decisionBy,
                     (b.rejectionReason || '-').replace(/\r?\n|\r/g, ' '),
